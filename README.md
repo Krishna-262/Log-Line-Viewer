@@ -107,7 +107,7 @@ All settings can be overridden via environment variables:
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port |
-| `HOST` | `127.0.0.1` | Bind host |
+| `HOST` | `0.0.0.0` | Bind host (use `0.0.0.0` for cloud hosts like Render; override to `127.0.0.1` for loopback-only) |
 | `DATA_DIR` | `./data` | Directory for log file and offset state |
 | `LOG_FILE` | `./data/app.log` | Path to server log file |
 | `OFFSET_FILE` | `./data/offset.state` | Persisted committed byte offset file |

@@ -11,7 +11,7 @@ function parsePositiveInt(value, fallback) {
 
 export const config = {
   port: parsePositiveInt(process.env.PORT, 3000),
-  host: process.env.HOST || '127.0.0.1',
+  host: process.env.HOST || '0.0.0.0',
   dataDir: path.resolve(process.env.DATA_DIR || path.join(ROOT_DIR, 'data')),
   logFile: path.resolve(
     process.env.LOG_FILE || path.join(process.env.DATA_DIR || path.join(ROOT_DIR, 'data'), 'app.log')

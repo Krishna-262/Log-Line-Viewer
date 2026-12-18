@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Real-Time Log Viewer</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f1115;
+        --panel: #171a21;
+        --border: #2a303c;
+        --text: #e6e9ef;
+        --muted: #939db0;
+        --accent: #4f8cff;
+        --ok: #2ecc71;
+        --warn: #f5a623;
+        --err: #ff5f56;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 24px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.45;
+      }
+
+      .container {
+        max-width: 980px;
+        margin: 0 auto;
+        display: grid;
+        gap: 16px;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+      }
+
+      .subtitle {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--panel);
+        border: 1px solid var(--border);
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--muted);
+      }
+
+      .badge.connected .dot { background: var(--ok); }
+      .badge.reconnecting .dot { background: var(--warn); }
+      .badge.evicted .dot,
+      .badge.disconnected .dot { background: var(--err); }
+
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 12px;
+      }
+
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 14px 16px;
+      }
+
+      .stat-label {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+      }
+
+      .stat-value {
+        margin-top: 6px;
+        font-family: var(--mono);
+        font-size: 18px;
+        font-weight: 600;
+      }
+
+      .stat-value.warn { color: var(--warn); }
+
+      .card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+      }
+
+      .card-title {
+        font-size: 14px;
+        font-weight: 600;
+        margin: 0;
+      }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      button {
+        background: #232834;
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 7px 12px;
+        font-size: 13px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      button:hover:not(:disabled) {
+        background: #2c3342;
+        border-color: #3f485b;
+      }
+
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+
+      button.primary:hover:not(:disabled) {
+        background: #3d7cf0;
+      }
+
+      button.danger {
+        border-color: rgba(255, 95, 86, 0.5);
+        color: #ff9c97;
+      }
+
+      .terminal {
+        background: #0b0d11;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px;
+        font-family: var(--mono);
+        font-size: 13px;
+        min-height: 240px;
+        overflow-x: auto;
+      }
+
+      .log-row {
+        display: grid;
+        grid-template-columns: 32px 1fr;
+        gap: 12px;
+        padding: 3px 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .line-no {
+        color: #5b6475;
+        text-align: right;
+        user-select: none;
+      }
+
+      .empty {
+        color: var(--muted);
+        padding: 8px 4px;
+      }
+
+      .write-row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      input[type="text"] {
+        flex: 1 1 280px;
+        background: #0b0d11;
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 8px 12px;
+        font-family: var(--mono);
+        font-size: 13px;
+      }
+
+      input[type="text"]:focus {
+        outline: none;
+        border-color: var(--accent);
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 12px;
+      }
+
+      pre.meta {
+        margin: 0;
+        background: #0b0d11;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: #cbd3e1;
+        max-height: 170px;
+        overflow: auto;
+        white-space: pre-wrap;
+      }
+
+      .hint {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <header>
+        <div>
+          <h1>Real-Time Log Viewer</h1>
+          <p class="subtitle">Last 10 complete lines committed by byte offset via SSE</p>
+        </div>
+        <div id="statusBadge" class="badge reconnecting">
+          <span class="dot"></span>
+          <span id="statusText">Connecting...</span>
+        </div>
+      </header>
+
+      <section class="stats">
+        <div class="card">
+          <div class="stat-label">Client ID</div>
+          <div class="stat-value" id="clientId">-</div>
+        </div>
+        <div class="card">
+          <div class="stat-label">Committed Offset</div>
+          <div class="stat-value" id="offsetBytes">0 B</div>
+        </div>
+        <div class="card">
+          <div class="stat-label">Pending Partial</div>
+          <div class="stat-value" id="pendingBytes">0 B</div>
+        </div>
+        <div class="card">
+          <div class="stat-label">Active Clients</div>
+          <div class="stat-value" id="activeClients">-</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">Last 10 Complete Lines</h2>
+          <div class="controls">
+            <button id="togglePingBtn" type="button">Pause Ping</button>
+            <button id="pingNowBtn" type="button">Ping Now</button>
+            <button id="reconnectBtn" type="button">Reconnect</button>
+          </div>
+        </div>
+        <div id="logTerminal" class="terminal">
+          <div class="empty">Waiting for snapshot...</div>
+        </div>
+        <div class="hint" id="pingHint">Client keep-alive ping: initializing...</div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">Append Log (POST /api/logs)</h2>
+        </div>
+        <form id="writeForm" class="write-row">
+          <input
+            id="logInput"
+            type="text"
+            placeholder="Type a log message or partial chunk..."
+            autocomplete="off"
+          />
+          <button class="primary" type="submit">Append Line</button>
+          <button id="sendPartialBtn" type="button">Send Partial (no \n)</button>
+          <button id="completeLineBtn" type="button">Complete Line (\n)</button>
+        </form>
+        <div class="hint">
+          Try <strong>Send Partial (no \n)</strong>: pending bytes increase while the last 10 lines stay unchanged until <strong>Complete Line (\n)</strong> commits it.
+        </div>
+      </section>
+
+      <section class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Health Check (GET /api/health)</h2>
+            <button id="healthBtn" type="button">Refresh</button>
+          </div>
+          <pre id="healthOutput" class="meta">Loading...</pre>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Connection Activity</h2>
+          </div>
+          <pre id="activityLog" class="meta"></pre>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const els = {
+        statusBadge: document.getElementById('statusBadge'),
+        statusText: document.getElementById('statusText'),
+        clientId: document.getElementById('clientId'),
+        offsetBytes: document.getElementById('offsetBytes'),
+        pendingBytes: document.getElementById('pendingBytes'),
+        activeClients: document.getElementById('activeClients'),
+        logTerminal: document.getElementById('logTerminal'),
+        pingHint: document.getElementById('pingHint'),
+        togglePingBtn: document.getElementById('togglePingBtn'),
+        pingNowBtn: document.getElementById('pingNowBtn'),
+        reconnectBtn: document.getElementById('reconnectBtn'),
+        writeForm: document.getElementById('writeForm'),
+        logInput: document.getElementById('logInput'),
+        sendPartialBtn: document.getElementById('sendPartialBtn'),
+        completeLineBtn: document.getElementById('completeLineBtn'),
+        healthBtn: document.getElementById('healthBtn'),
+        healthOutput: document.getElementById('healthOutput'),
+        activityLog: document.getElementById('activityLog'),
+      };
+
+      let es = null;
+      let currentClientId = null;
+      let pingTimer = null;
+      let pingIntervalMs = 10000;
+      let pingTimeoutMs = 30000;
+      let pingPaused = false;
+      const activityEntries = [];
+
+      function addActivity(message) {
+        const time = new Date().toLocaleTimeString();
+        activityEntries.unshift(`[${time}] ${message}`);
+        if (activityEntries.length > 30) activityEntries.pop();
+        els.activityLog.textContent = activityEntries.join('\n');
+      }
+
+      function setStatus(state, label) {
+        els.statusBadge.className = `badge ${state}`;
+        els.statusText.textContent = label;
+      }
+
+      function renderLines(lines) {
+        els.logTerminal.innerHTML = '';
+        if (!lines || lines.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'No complete log lines yet.';
+          els.logTerminal.appendChild(empty);
+          return;
+        }
+
+        lines.forEach((line, index) => {
+          const row = document.createElement('div');
+          row.className = 'log-row';
+
+          const num = document.createElement('span');
+          num.className = 'line-no';
+          num.textContent = String(index + 1);
+
+          const text = document.createElement('span');
+          text.textContent = line;
+
+          row.appendChild(num);
+          row.appendChild(text);
+          els.logTerminal.appendChild(row);
+        });
+      }
+
+      function renderOffset(offset, pending) {
+        els.offsetBytes.textContent = `${offset} B`;
+        els.pendingBytes.textContent = `${pending} B`;
+        els.pendingBytes.classList.toggle('warn', pending > 0);
+      }
+
+      function updatePingHint(extra = '') {
+        if (!currentClientId) {
+          els.pingHint.textContent = 'No active client session.';
+          return;
+        }
+        const state = pingPaused ? 'PAUSED (server will evict after timeout)' : `every ${pingIntervalMs / 1000}s`;
+        els.pingHint.textContent = `Client ping: ${state} | eviction timeout: ${pingTimeoutMs / 1000}s${extra ? ' | ' + extra : ''}`;
+      }
+
+      function stopPingTimer() {
+        if (pingTimer) {
+          clearInterval(pingTimer);
+          pingTimer = null;
+        }
+      }
+
+      function startPingTimer() {
+        stopPingTimer();
+        if (pingPaused || !currentClientId) return;
+        pingTimer = setInterval(() => {
+          sendPing();
+        }, pingIntervalMs);
+      }
+
+      async function sendPing() {
+        if (!currentClientId) return;
+        try {
+          const res = await fetch(`/api/ping?clientId=${encodeURIComponent(currentClientId)}`);
+          const data = await res.json();
+          if (res.ok && data.active) {
+            updatePingHint(`last ok ${new Date(data.lastClientPingAt).toLocaleTimeString()}`);
+          } else {
+            addActivity(`ping rejected: ${data.error || res.status}`);
+            setStatus('evicted', 'Evicted / Inactive');
+            stopPingTimer();
+          }
+        } catch (err) {
+          addActivity(`ping failed: ${err.message}`);
+        }
+      }
+
+      async function refreshHealth() {
+        try {
+          const res = await fetch('/api/health');
+          const data = await res.json();
+          els.healthOutput.textContent = JSON.stringify(data, null, 2);
+          if (data.sse) {
+            els.activeClients.textContent = String(data.sse.activeClients);
+          }
+          if (data.log) {
+            renderOffset(data.log.committedOffset, data.log.pendingPartialBytes);
+          }
+        } catch (err) {
+          els.healthOutput.textContent = `Health check failed: ${err.message}`;
+        }
+      }
+
+      function disconnectStream() {
+        stopPingTimer();
+        if (es) {
+          es.close();
+          es = null;
+        }
+      }
+
+      function connectStream() {
+        disconnectStream();
+        currentClientId = null;
+        pingPaused = false;
+        els.togglePingBtn.textContent = 'Pause Ping';
+        setStatus('reconnecting', 'Connecting...');
+
+        es = new EventSource('/api/logs/stream');
+
+        es.addEventListener('snapshot', (event) => {
+          const data = JSON.parse(event.data);
+          currentClientId = data.clientId;
+          pingIntervalMs = data.pingIntervalMs || 10000;
+          pingTimeoutMs = data.pingTimeoutMs || 30000;
+
+          els.clientId.textContent = currentClientId;
+          renderOffset(data.offset, data.pendingPartialBytes || 0);
+          renderLines(data.lines);
+          setStatus('connected', 'Connected');
+          addActivity(`snapshot received (client=${currentClientId}, offset=${data.offset})`);
+          updatePingHint();
+          sendPing();
+          startPingTimer();
+          refreshHealth();
+        });
+
+        es.addEventListener('log', (event) => {
+          const data = JSON.parse(event.data);
+          renderOffset(data.offset, data.pendingPartialBytes || 0);
+          renderLines(data.lines);
+          addActivity(`log event (+${data.addedCount} line(s), offset=${data.offset})`);
+        });
+
+        es.addEventListener('ping', (event) => {
+          const data = JSON.parse(event.data);
+          els.activeClients.textContent = String(data.activeClients);
+          addActivity(`server heartbeat (activeClients=${data.activeClients})`);
+        });
+
+        es.addEventListener('evicted', (event) => {
+          const data = JSON.parse(event.data);
+          addActivity(`EVICTED by server (${data.reason}, idle=${data.idleMs}ms)`);
+          setStatus('evicted', 'Evicted (ping timeout)');
+          disconnectStream();
+          currentClientId = null;
+          els.clientId.textContent = '-';
+          updatePingHint();
+          refreshHealth();
+        });
+
+        es.onerror = () => {
+          if (!es || es.readyState === EventSource.CLOSED) {
+            setStatus('disconnected', 'Disconnected');
+            stopPingTimer();
+            return;
+          }
+          setStatus('reconnecting', 'Reconnecting (retry 3s)...');
+          addActivity('stream error; browser will auto-retry');
+        };
+      }
+
+      async function appendPayload(body) {
+        const res = await fetch('/api/logs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          addActivity(`write error: ${data.error || res.status}`);
+          return;
+        }
+        renderOffset(data.offset, data.pendingPartialBytes);
+        addActivity(
+          `write ok (${data.bytesWritten}B, committed +${data.addedCount} line(s), pending=${data.pendingPartialBytes}B)`
+        );
+        refreshHealth();
+      }
+
+      els.writeForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const text = els.logInput.value.trim();
+        if (!text) return;
+        await appendPayload({ line: text });
+        els.logInput.value = '';
+      });
+
+      els.sendPartialBtn.addEventListener('click', async () => {
+        const text = els.logInput.value || 'partial-entry ';
+        await appendPayload({ chunk: text, raw: true });
+        els.logInput.value = '';
+      });
+
+      els.completeLineBtn.addEventListener('click', async () => {
+        const suffix = els.logInput.value;
+        await appendPayload({ chunk: `${suffix}\n`, raw: true });
+        els.logInput.value = '';
+      });
+
+      els.togglePingBtn.addEventListener('click', () => {
+        pingPaused = !pingPaused;
+        els.togglePingBtn.textContent = pingPaused ? 'Resume Ping' : 'Pause Ping';
+        els.togglePingBtn.classList.toggle('danger', pingPaused);
+        if (pingPaused) {
+          stopPingTimer();
+          addActivity('client pings paused (will be evicted after timeout)');
+        } else {
+          sendPing();
+          startPingTimer();
+          addActivity('client pings resumed');
+        }
+        updatePingHint();
+      });
+
+      els.pingNowBtn.addEventListener('click', () => sendPing());
+      els.reconnectBtn.addEventListener('click', () => connectStream());
+      els.healthBtn.addEventListener('click', () => refreshHealth());
+
+      connectStream();
+    </script>
+  </body>
+</html>

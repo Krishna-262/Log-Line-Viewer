@@ -1,0 +1,8 @@
+# Runtime log data and persisted byte offset
+data/
+!data/.gitkeep
+
+# Node / OS files
+node_modules/
+.DS_Store
+*.log

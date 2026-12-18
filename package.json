@@ -1,0 +1,13 @@
+{
+  "name": "log-viewer",
+  "version": "1.0.0",
+  "description": "Real-time multi-client log viewer with byte-offset tracking, SSE streaming, keep-alive pings, and stale client eviction",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node tests/verify.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
